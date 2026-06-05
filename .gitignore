@@ -1,0 +1,6 @@
+# QA temp / raw artifacts — keep the repo light, ship only downsized evidence
+tests/_raw/
+_check.mjs
+_serve.log
+*.log
+assets/og-raw.jpg

@@ -1,0 +1,1103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<title>COMET — Latch, Orbit, Fly · One-Tap Flow Arcade · Play Free</title>
+<meta name="description" content="COMET — you are a comet of light. Hold to latch onto a gravity well and orbit it, release to slingshot off on a tangent and thread the goal ring. Clear it and you flow straight into the next chamber — forever. A one-tap 3D flow arcade." />
+
+<!-- Open Graph / social link preview -->
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="COMET" />
+<meta property="og:title" content="COMET — Latch, Orbit, Fly" />
+<meta property="og:description" content="A one-tap orbit-slingshot. Latch a gravity well, release on a tangent, thread the ring — and flow seamlessly into the next chamber, forever." />
+<meta property="og:url" content="https://quangle1997.github.io/comet/" />
+<meta property="og:image" content="https://quangle1997.github.io/comet/assets/og-card.jpg" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="675" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="COMET — Latch, Orbit, Fly" />
+<meta name="twitter:description" content="Latch a gravity well, release on a tangent, thread the ring — flow into the next chamber forever. One-tap 3D flow arcade." />
+<meta name="twitter:image" content="https://quangle1997.github.io/comet/assets/og-card.jpg" />
+
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='84'>☄️</text></svg>" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800;900&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet" />
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+}}
+</script>
+
+<style>
+/* ---------- TOKENS ---------- */
+*{box-sizing:border-box;margin:0;padding:0;}
+:root{
+  --bg:#04060f; --ink:#eef4ff; --mut:#9fb0d0; --line:rgba(255,255,255,.10);
+  --disp:'Orbitron',system-ui,sans-serif; --body:'Space Grotesk',system-ui,-apple-system,sans-serif;
+  --accent:#8de1ff;            /* ice blue */
+}
+html,body{height:100%;}
+body{ background:var(--bg); color:var(--ink); font-family:var(--body); line-height:1.45;
+  -webkit-font-smoothing:antialiased; display:grid; place-items:center; overflow:hidden;
+  user-select:none; -webkit-user-select:none; touch-action:none; }
+body::before{ content:""; position:fixed; inset:-30%; z-index:-2; pointer-events:none;
+  background:
+    radial-gradient(40% 40% at 20% 18%, color-mix(in srgb,var(--accent) 20%,transparent), transparent 60%),
+    radial-gradient(36% 36% at 82% 22%, rgba(120,150,255,.13), transparent 60%),
+    radial-gradient(46% 46% at 78% 84%, rgba(180,120,255,.11), transparent 60%),
+    radial-gradient(42% 42% at 18% 82%, rgba(90,200,255,.12), transparent 60%);
+  filter:blur(22px); animation:mesh 30s ease-in-out infinite alternate; }
+@keyframes mesh{ from{transform:translate3d(-3%,-2%,0) scale(1)} to{transform:translate3d(3%,3%,0) scale(1.08)} }
+@media (prefers-reduced-motion:reduce){ *{animation:none!important;} }
+
+/* ---------- MOBILE-FRAME (strategy A): portrait column, letterbox desktop ---------- */
+#app{ position:relative; width:min(100vw,480px); height:100dvh; max-height:100dvh;
+  overflow:hidden; background:linear-gradient(180deg,#070a16,#04050d 60%,#070512);
+  box-shadow:0 0 0 1px var(--line), 0 30px 90px -20px color-mix(in srgb,var(--accent) 40%,transparent); }
+canvas#cv{ position:absolute; inset:0; width:100%; height:100%; display:block; touch-action:none; }
+
+/* flow tint + death tint (cheap DOM screen-blend, not in the 3D pipeline) */
+#flowTint{ position:absolute; inset:0; pointer-events:none; z-index:2; opacity:0; transition:opacity .25s;
+  background:radial-gradient(120% 80% at 50% 60%, color-mix(in srgb,var(--accent) 30%,transparent), transparent 70%);
+  mix-blend-mode:screen; }
+#deathTint{ position:absolute; inset:0; pointer-events:none; z-index:3; opacity:0;
+  background:radial-gradient(120% 100% at 50% 50%, rgba(255,60,80,.5), rgba(255,30,60,.15) 60%, transparent 80%); }
+
+/* ---------- HUD ---------- */
+#hud{ position:absolute; inset:0; pointer-events:none; z-index:4; }
+#app.overlay-open #hud{ opacity:0; transition:opacity .2s; }
+#top{ position:absolute; top:calc(env(safe-area-inset-top) + 10px); left:10px; right:10px;
+  display:flex; gap:8px; align-items:flex-start; justify-content:space-between; }
+.chip{ border:1px solid var(--line); background:linear-gradient(180deg,rgba(18,22,40,.74),rgba(9,11,22,.84));
+  backdrop-filter:blur(14px); border-radius:14px; padding:7px 12px; font-family:var(--disp); font-weight:800; }
+.tl{ display:flex; flex-direction:column; gap:7px; }
+#lvlChip{ font-size:15px; letter-spacing:.05em; line-height:1.05; }
+#lvlChip small{ display:block; font-family:var(--body); font-weight:500; font-size:9.5px; color:var(--mut); letter-spacing:.18em; margin-top:1px; }
+#scoreChip{ font-size:18px; letter-spacing:.04em; line-height:1.05; }
+#scoreChip small{ display:block; font-family:var(--body); font-weight:500; font-size:9.5px; color:var(--mut); letter-spacing:.18em; margin-top:1px; }
+.icons{ display:flex; gap:8px; pointer-events:auto; }
+.icons button{ all:unset; box-sizing:border-box; cursor:pointer; width:42px; height:42px; display:grid; place-items:center;
+  border:1px solid var(--line); border-radius:13px; background:rgba(16,19,34,.72); backdrop-filter:blur(14px); font-size:18px; }
+
+/* flow meter (bottom) */
+#flowWrap{ position:absolute; left:0; right:0; bottom:calc(env(safe-area-inset-bottom) + 16px);
+  display:flex; flex-direction:column; align-items:center; gap:7px; padding:0 18px; }
+#flowRow{ width:100%; max-width:320px; display:flex; justify-content:space-between; align-items:baseline;
+  font-family:var(--disp); font-weight:700; font-size:10px; letter-spacing:.2em; color:var(--mut); text-transform:uppercase; }
+#flowRow b{ color:var(--accent); font-size:13px; letter-spacing:.06em; }
+#chainTxt{ color:var(--ink); }
+.meter{ width:100%; max-width:320px; height:9px; border-radius:6px; background:rgba(255,255,255,.07);
+  overflow:hidden; border:1px solid var(--line); }
+.meter > i{ display:block; height:100%; width:0%; border-radius:6px;
+  background:linear-gradient(90deg, color-mix(in srgb,var(--accent) 50%,#1a3a6a), var(--accent));
+  box-shadow:0 0 14px color-mix(in srgb,var(--accent) 75%,transparent); transition:width .12s linear; }
+#flowState{ font-family:var(--disp); font-weight:800; font-size:11px; letter-spacing:.34em; text-transform:uppercase;
+  color:var(--accent); opacity:0; transition:opacity .25s; min-height:13px; text-shadow:0 0 16px color-mix(in srgb,var(--accent) 80%,transparent); }
+#flowState.on{ opacity:1; }
+#hint{ position:absolute; left:0; right:0; bottom:calc(env(safe-area-inset-bottom) + 92px); text-align:center;
+  padding:0 26px; font-size:12.5px; color:var(--mut); letter-spacing:.02em; min-height:16px; transition:opacity .3s; }
+#hint b{ color:var(--ink); }
+
+/* score pop */
+#pop{ position:absolute; left:0; right:0; top:34%; text-align:center; pointer-events:none; z-index:5; opacity:0;
+  font-family:var(--disp); font-weight:900; font-size:24px; letter-spacing:.04em; color:var(--accent);
+  text-shadow:0 0 22px color-mix(in srgb,var(--accent) 75%,transparent); }
+#pop.show{ animation:popUp 1s ease forwards; }
+@keyframes popUp{ 0%{opacity:0; transform:translateY(14px) scale(.85)} 22%{opacity:1; transform:translateY(0) scale(1)} 78%{opacity:1} 100%{opacity:0; transform:translateY(-12px) scale(1)} }
+
+/* ---------- CDN-fail reload ---------- */
+#reload{ position:absolute; inset:0; display:none; place-items:center; text-align:center; padding:26px; z-index:30;
+  background:radial-gradient(120% 120% at 50% 0%, rgba(8,9,16,.6), rgba(4,5,12,.95)); }
+#reload h2{ font-family:var(--disp); font-weight:900; letter-spacing:.04em; margin-bottom:8px; }
+#reload p{ color:var(--mut); margin-bottom:16px; }
+#reload button{ all:unset; cursor:pointer; padding:13px 22px; border-radius:13px; font-family:var(--disp); font-weight:800;
+  letter-spacing:.1em; background:var(--accent); color:#04121c; }
+
+/* ---------- OVERLAYS ---------- */
+.overlay{ position:absolute; inset:0; display:grid; place-items:center; padding:22px; z-index:10;
+  background:radial-gradient(120% 120% at 50% 0%, rgba(7,9,18,.6), rgba(4,5,12,.94)); }
+.overlay.hidden{ display:none; } .overlay.hidden *{ pointer-events:none; }
+.panel{ width:100%; max-width:380px; max-height:calc(100dvh - 36px); overflow-y:auto; text-align:center;
+  border:1px solid var(--line); background:linear-gradient(180deg,rgba(18,22,40,.9),rgba(9,11,22,.95));
+  backdrop-filter:blur(16px); border-radius:24px; padding:26px 22px;
+  box-shadow:0 26px 70px -18px color-mix(in srgb,var(--accent) 48%,transparent); }
+h1{ font-family:var(--disp); font-weight:900; text-transform:uppercase; letter-spacing:.14em;
+  font-size:clamp(46px,17vw,72px); line-height:.98; margin-bottom:2px;
+  background:linear-gradient(95deg,#d8f4ff,var(--accent),#9ab4ff); -webkit-background-clip:text; background-clip:text; color:transparent; }
+.kick{ font-family:var(--disp); font-weight:700; text-transform:uppercase; letter-spacing:.3em; font-size:11px; color:var(--mut); margin-bottom:16px; }
+.lead{ color:var(--mut); font-size:13.5px; line-height:1.6; margin:0 2px 16px; }
+.btn{ all:unset; box-sizing:border-box; cursor:pointer; display:block; width:100%; margin:9px 0; padding:15px; text-align:center;
+  font-family:var(--disp); font-weight:800; text-transform:uppercase; letter-spacing:.12em; font-size:14px; border-radius:14px;
+  background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 90%,#fff 8%),color-mix(in srgb,var(--accent) 64%,#003 16%));
+  color:#04121c; box-shadow:0 10px 28px -10px color-mix(in srgb,var(--accent) 72%,transparent); }
+.btn.ghost{ background:rgba(255,255,255,.05); color:var(--ink); border:1px solid var(--line); box-shadow:none; }
+.btn:active{ transform:translateY(1px); }
+.pills{ display:flex; gap:8px; justify-content:center; margin:14px 0 6px; }
+.pill{ flex:1; padding:11px 6px; border-radius:12px; border:1px solid var(--line); background:rgba(255,255,255,.04);
+  font-family:var(--disp); font-weight:700; font-size:12px; text-transform:uppercase; letter-spacing:.06em; cursor:pointer; color:var(--mut); }
+.pill.on{ color:#04121c; background:var(--accent); border-color:transparent; }
+.stats{ display:flex; gap:8px; margin:14px 0 4px; }
+.stat{ flex:1; border:1px solid var(--line); border-radius:13px; padding:10px 6px; background:rgba(255,255,255,.03); }
+.stat b{ display:block; font-family:var(--disp); font-weight:800; font-size:19px; color:var(--accent); line-height:1.1; }
+.stat span{ display:block; font-size:9.5px; color:var(--mut); letter-spacing:.16em; text-transform:uppercase; margin-top:3px; }
+.how{ text-align:left; color:var(--mut); font-size:13.5px; line-height:1.65; margin:6px 2px 6px; }
+.how p{ margin:9px 0; } .how b{ color:var(--ink); }
+.how .key{ font-family:var(--disp); font-weight:700; color:var(--accent); }
+.toggle{ display:flex; align-items:center; justify-content:space-between; padding:11px 2px; font-size:14px; }
+.sw{ width:46px; height:26px; border-radius:20px; background:rgba(255,255,255,.12); position:relative; cursor:pointer; transition:.15s; }
+.sw.on{ background:var(--accent); } .sw::after{ content:""; position:absolute; top:3px; left:3px; width:20px; height:20px; border-radius:50%; background:#fff; transition:.15s; }
+.sw.on::after{ left:23px; }
+.big{ font-family:var(--disp); font-weight:900; font-size:clamp(52px,20vw,84px); line-height:1;
+  background:linear-gradient(95deg,#d8f4ff,var(--accent),#9ab4ff); -webkit-background-clip:text; background-clip:text; color:transparent; }
+#simOut{ position:absolute; left:0; bottom:0; max-width:100%; max-height:42%; overflow:auto; margin:0; padding:8px;
+  font:11px/1.35 ui-monospace,monospace; color:#9fffcf; background:rgba(0,0,0,.6); white-space:pre; z-index:40; display:none; }
+</style>
+</head>
+<body>
+<div id="app">
+  <canvas id="cv"></canvas>
+  <div id="flowTint"></div>
+  <div id="deathTint"></div>
+
+  <!-- HUD -->
+  <div id="hud">
+    <div id="top">
+      <div class="tl">
+        <div class="chip" id="lvlChip">1<small>LEVEL</small></div>
+        <div class="chip" id="scoreChip">0<small>SCORE</small></div>
+      </div>
+      <div class="icons">
+        <button id="muteBtn" aria-label="Mute">🔊</button>
+        <button id="pauseBtn" aria-label="Pause">⏸</button>
+      </div>
+    </div>
+    <div id="hint"></div>
+    <div id="flowWrap">
+      <div id="flowState">⟡ Flow State ⟡</div>
+      <div id="flowRow"><span>Flow</span><span><span id="chainTxt">×0 chain</span> &nbsp; <b id="flowMult">×1.0</b></span></div>
+      <div class="meter"><i id="flowBar"></i></div>
+    </div>
+    <div id="pop"></div>
+  </div>
+
+  <!-- CDN-fail -->
+  <div id="reload">
+    <div>
+      <h2>Couldn't load the engine</h2>
+      <p>Check your connection and reload.</p>
+      <button onclick="location.reload()">Reload</button>
+    </div>
+  </div>
+
+  <!-- MENU -->
+  <div class="overlay" id="menu">
+    <div class="panel">
+      <h1>COMET</h1>
+      <div class="kick">Latch · Orbit · Fly · part of QUANG ARCADE</div>
+      <p class="lead">You are a comet of light. <b>Hold</b> to latch onto a gravity well and orbit it; <b>release</b> to slingshot off on a tangent and thread the goal ring. Clear it and you flow straight into the next chamber — forever.</p>
+      <div class="pills" id="diffPills">
+        <div class="pill" data-diff="easy">Easy</div>
+        <div class="pill on" data-diff="normal">Normal</div>
+        <div class="pill" data-diff="hard">Hard</div>
+      </div>
+      <div class="stats">
+        <div class="stat"><b id="mBestScore">0</b><span>Best</span></div>
+        <div class="stat"><b id="mBestLevel">0</b><span>Level</span></div>
+        <div class="stat"><b id="mBestChain">0</b><span>Flow chain</span></div>
+      </div>
+      <button class="btn" id="playBtn">▶ Launch</button>
+      <button class="btn ghost" id="howBtn">How to play</button>
+    </div>
+  </div>
+
+  <!-- HOW -->
+  <div class="overlay hidden" id="how">
+    <div class="panel">
+      <h1 style="font-size:34px">How to play</h1>
+      <div class="how">
+        <p><span class="key">HOLD</span> (tap &amp; hold / mouse / Space) — latch onto the <b>nearest gravity well</b> and orbit it.</p>
+        <p><span class="key">RELEASE</span> — fly off on a <b>tangent</b> in the direction you're swinging.</p>
+        <p>🎯 Thread the glowing <b>goal ring</b> at the top of each chamber to clear it — then flow straight into the next.</p>
+        <p>⟡ Keep clearing cleanly to build <b>Flow</b>: time slows, your score multiplies, the void blooms.</p>
+        <p>💥 Don't hit the walls, the barrier, a red pulsar, or fall into the void.</p>
+      </div>
+      <button class="btn" id="howOk">Got it — launch</button>
+    </div>
+  </div>
+
+  <!-- PAUSE -->
+  <div class="overlay hidden" id="pause">
+    <div class="panel">
+      <h1 style="font-size:40px">Paused</h1>
+      <div class="kick">Breathe</div>
+      <div class="toggle"><span>Music</span><div class="sw on" id="swMusic"></div></div>
+      <div class="toggle"><span>Sound FX</span><div class="sw on" id="swSfx"></div></div>
+      <div class="toggle"><span>Haptics</span><div class="sw on" id="swHaptic"></div></div>
+      <button class="btn" id="resumeBtn">Resume</button>
+      <button class="btn ghost" id="quitBtn">Quit to menu</button>
+    </div>
+  </div>
+
+  <!-- GAME OVER -->
+  <div class="overlay hidden" id="gameover">
+    <div class="panel">
+      <div class="kick" id="goReason">Lost to the void</div>
+      <div class="big" id="finalScore">0</div>
+      <div class="kick" style="margin-top:6px">Score</div>
+      <div class="stats">
+        <div class="stat"><b id="goLevel">1</b><span>Level reached</span></div>
+        <div class="stat"><b id="goChain">0</b><span>Best chain</span></div>
+        <div class="stat"><b id="goBest">0</b><span>Best score</span></div>
+      </div>
+      <button class="btn" id="retryBtn">▶ Fly again</button>
+      <button class="btn ghost" id="menuBtn">Menu</button>
+    </div>
+  </div>
+
+  <pre id="simOut"></pre>
+</div>
+
+<script type="module">
+/* ============================================================
+   COMET — one-tap orbit-slingshot · seamless chained chambers
+   Single-file, zero-build. Balance numbers live in CONFIG (§14 DOCS).
+   ============================================================ */
+const NS = 'comet';
+const $ = s => document.querySelector(s);
+
+/* ---- CDN-fail guard: load Three (+ addons), else show Reload ---- */
+let THREE, EffectComposer, RenderPass, UnrealBloomPass, OutputPass;
+try {
+  THREE = await import('three');
+  ({ EffectComposer } = await import('three/addons/postprocessing/EffectComposer.js'));
+  ({ RenderPass }     = await import('three/addons/postprocessing/RenderPass.js'));
+  ({ UnrealBloomPass }= await import('three/addons/postprocessing/UnrealBloomPass.js'));
+  ({ OutputPass }     = await import('three/addons/postprocessing/OutputPass.js'));
+  boot();
+} catch (err) {
+  console.error(err);
+  $('#reload').style.display = 'grid';
+  $('#hud').style.display = 'none';
+}
+
+function boot(){
+/* ============================================================
+   §14  CONFIG — single source of truth (balance numbers)
+   ============================================================ */
+const CONFIG = {
+  // comet & motion
+  COMET_R: 0.42, SPEED_BASE: 7.0, SPEED_MAX: 12.5, SPEED_RAMP: 0.085,
+  // latch / orbit  (latch range == max orbit radius → no radial snap on grab)
+  LATCH_RANGE: 5.0, ORBIT_MIN_R: 1.0, ORBIT_MAX_R: 5.0,
+  // chamber geometry
+  CH_H: 16, W_BASE: 12, W_MIN: 7, W_RAMP: 0.17,
+  RING_BASE: 2.3, RING_MIN: 1.15, RING_RAMP: 0.042, RING_TUBE: 0.07,
+  WALL_DANGER: 1.0, VOID_DROP: 11,
+  // anchors / hazards
+  ANCHOR_R: 0.55, ANCHOR_MAX: 4, MOVE_FROM: 8,
+  PULSAR_R: 0.85, PULSAR_FROM: 10, PULSAR2_FROM: 18,
+  DEBRIS_R: 0.5, DEBRIS_FROM: 14, DEBRIS_SPEED: 2.2,
+  // flow
+  FLOW_MAX: 100, FLOW_GAIN: 26, FLOW_DECAY: 3.5, FLOW_HI: 70,
+  FLOW_GRAZE_DROP: 28, DILATION: 0.82, FLOWMULT_MAX: 3,
+  // scoring
+  CLEAR_BASE: 100, CLEAR_LVL: 0.06, THREAD_BONUS: 60, CLEAN_THRESH: 0.7, DAWDLE_T: 7,
+  // presentation
+  BIOME_EVERY: 6, TRAIL_LEN: 24, PART_MAX: 220, MAXCH: 5,
+  // difficulty modes
+  DIFF: {
+    easy:   { mul:0.85, ring:+0.4, w:+1.5, haz:+4 },
+    normal: { mul:1.00, ring:0.0,  w:0.0,  haz:0  },
+    hard:   { mul:1.15, ring:-0.2, w:-1.0, haz:-3 },
+  },
+};
+const C = CONFIG;
+const clamp=(v,a,b)=>v<a?a:v>b?b:v;
+const lerp=(a,b,t)=>a+(b-a)*t;
+
+/* §5.3 intro chambers (hand-authored). y is fraction of chamber height. */
+const INTRO = [
+  { ringX:0.0,  ring:1.0, anchors:[],                         hint:"You're a comet — you're already moving." },
+  { ringX:0.42, ring:1.0, anchors:[{xf:-0.18,yf:0.52}],       hint:"<b>HOLD</b> to latch &amp; orbit · <b>RELEASE</b> to fly off." },
+  { ringX:-0.42,ring:0.95,anchors:[{xf:0.16,yf:0.50}],        hint:"Release when your swing points at the ring." },
+  { ringX:0.40, ring:0.9, anchors:[{xf:-0.20,yf:0.42},{xf:0.18,yf:0.66}], hint:"Chain anchors to steer." },
+  { ringX:-0.45,ring:0.85,anchors:[{xf:0.22,yf:0.40},{xf:-0.10,yf:0.66}], hint:"Keep your <b>Flow</b> up." },
+];
+
+/* ---------- Save / Settings ---------- */
+const Save = {
+  get(k,d){ try{ const v=localStorage[`${NS}.${k}`]; return v==null?d:JSON.parse(v);}catch{return d;} },
+  set(k,v){ try{ localStorage[`${NS}.${k}`]=JSON.stringify(v);}catch{} },
+};
+const Settings = {
+  music: Save.get('music',true), sfx: Save.get('sfx',true), haptic: Save.get('haptic',true),
+  save(){ Save.set('music',this.music); Save.set('sfx',this.sfx); Save.set('haptic',this.haptic); },
+};
+
+/* ---------- Audio (WebAudio synth) ---------- */
+const Audio = {
+  ctx:null, muted:Save.get('muted',false), master:null,
+  ensure(){ if(!this.ctx){ this.ctx=new (window.AudioContext||window.webkitAudioContext)();
+      this.master=this.ctx.createGain(); this.master.gain.value=0.9; this.master.connect(this.ctx.destination); }
+    if(this.ctx.state==='suspended') this.ctx.resume(); return this.ctx; },
+  note(f=440,d=.12,type='triangle',g=.18,when=0){ if(this.muted||!Settings.sfx) return; const a=this.ensure();
+    const t=a.currentTime+when; const o=a.createOscillator(), gn=a.createGain();
+    o.type=type; o.frequency.setValueAtTime(f,t);
+    gn.gain.setValueAtTime(0.0001,t); gn.gain.exponentialRampToValueAtTime(g,t+0.012);
+    gn.gain.exponentialRampToValueAtTime(0.0001,t+d);
+    o.connect(gn).connect(this.master); o.start(t); o.stop(t+d+0.02); },
+  sweep(f0,f1,d=.2,type='sawtooth',g=.2){ if(this.muted||!Settings.sfx) return; const a=this.ensure();
+    const t=a.currentTime; const o=a.createOscillator(), gn=a.createGain();
+    o.type=type; o.frequency.setValueAtTime(f0,t); o.frequency.exponentialRampToValueAtTime(Math.max(40,f1),t+d);
+    gn.gain.setValueAtTime(0.0001,t); gn.gain.exponentialRampToValueAtTime(g,t+0.02);
+    gn.gain.exponentialRampToValueAtTime(0.0001,t+d); o.connect(gn).connect(this.master); o.start(t); o.stop(t+d+0.02); },
+  sfx(id){ const ch=Math.min(S.latchChain,9);
+    ({ latch:()=>this.sweep(220,520,.16,'sine',.16),
+       whoosh:()=>this.sweep(320+ch*55, 760+ch*90, .18,'sawtooth',.14),
+       chime:()=>{ [784,1046,1318].forEach((f,i)=>this.note(f,.18,'sine',.13,i*.05)); },
+       clear:()=>{ [523,659,784].forEach((f,i)=>this.note(f,.14,'triangle',.12,i*.045)); },
+       flow:()=>{ [659,880,1175,1568].forEach((f,i)=>this.note(f,.3,'sine',.12,i*.07)); },
+       graze:()=>this.note(180,.12,'square',.16),
+       crash:()=>{ this.sweep(420,60,.5,'sawtooth',.3); this.note(90,.5,'square',.2); },
+       over:()=>{ [330,247,165].forEach((f,i)=>this.note(f,.4,'sawtooth',.18,i*.12)); },
+       tick:()=>this.note(700,.05,'square',.08),
+     }[id]||(()=>{}))(); },
+};
+function haptic(ms){ if(S.gestured && Settings.haptic && navigator.vibrate) navigator.vibrate(ms); }
+
+/* ---------- Music (flow-reactive synthwave) ---------- */
+const Music = {
+  on:false, next:0, step:0,
+  // Am - F - C - G  (roots), each chord 4 steps
+  prog:[[220,261.6,329.6],[174.6,220,261.6],[261.6,329.6,392],[196,246.9,392]],
+  bass:[110,87.3,130.8,98],
+  start(){ this.on=true; this.next=Audio.ensure().currentTime+0.05; this.step=0; },
+  stop(){ this.on=false; },
+  update(){ if(!this.on||!Settings.music||Audio.muted) return; const a=Audio.ctx; if(!a) return;
+    const bpm = 104 + Math.min(40, S.level*0.8); const stepDur=60/bpm/2; // 8th notes
+    const intensity = S.flow/C.FLOW_MAX;
+    while(this.next < a.currentTime + 0.18){
+      const t=this.next, ci=Math.floor(this.step/4)%this.prog.length, chord=this.prog[ci];
+      // bass on each step
+      this._tone(this.bass[ci], t, stepDur*0.95, 'triangle', 0.10);
+      // pad on downbeat
+      if(this.step%4===0){ chord.forEach(f=>this._tone(f, t, stepDur*3.6, 'sawtooth', 0.022+0.02*intensity)); }
+      // arp appears with flow
+      if(intensity>0.35){ const n=chord[this.step%chord.length]*2; this._tone(n, t, stepDur*0.7, 'square', 0.018+0.03*intensity); }
+      if(intensity>0.7 && this.step%2===0){ const n=chord[(this.step+1)%chord.length]*4; this._tone(n, t, stepDur*0.5, 'sine', 0.02); }
+      this.step++; this.next += stepDur;
+    }
+  },
+  _tone(f,t,d,type,g){ const a=Audio.ctx; const o=a.createOscillator(), gn=a.createGain();
+    o.type=type; o.frequency.value=f; gn.gain.setValueAtTime(0.0001,t);
+    gn.gain.exponentialRampToValueAtTime(g,t+0.02); gn.gain.exponentialRampToValueAtTime(0.0001,t+d);
+    o.connect(gn).connect(Audio.master); o.start(t); o.stop(t+d+0.02); },
+};
+
+/* ---------- Scenes ---------- */
+const Scenes=['menu','how','pause','gameover'];
+function show(id){ Scenes.forEach(s=>$('#'+s).classList.toggle('hidden', s!==id));
+  $('#app').classList.toggle('overlay-open', id!=null && id!==''); }
+function hideAll(){ Scenes.forEach(s=>$('#'+s).classList.add('hidden')); $('#app').classList.remove('overlay-open'); }
+
+/* ---------- State ---------- */
+const S = {
+  mode:'menu', frozen:false, gestured:false,
+  diff:Save.get('diff','normal'), diffMul:1, ringBias:0, wBias:0, hazBias:0,
+  score:0, level:1,
+  best:Save.get('bestScore',0), bestLevel:Save.get('bestLevel',0), bestChain:Save.get('bestChain',0),
+  comet:{x:0,y:0}, prevX:0, prevY:0, vel:{x:0,y:C.SPEED_BASE}, speed:C.SPEED_BASE,
+  holding:false, latched:null, orbitR:2, orbitDir:1, orbitAng:0, latchChain:0,
+  chambers:[], cur:0, maxY:0,
+  flow:0, flowState:false, chain:0, timeScale:1, shake:0, biomeHue:200,
+  grazedThisChamber:false, chamberEnterT:0, dieT:0, dieReason:'',
+  trail:[],
+};
+window._C = S; // dev
+
+/* ============================================================
+   Three.js scene
+   ============================================================ */
+const cv = $('#cv');
+const MOBILE = matchMedia('(pointer:coarse)').matches || innerWidth < 540;
+let lowFX = MOBILE;
+const renderer = new THREE.WebGLRenderer({ canvas:cv, antialias:!lowFX, alpha:true, powerPreference:'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio||1, MOBILE?2:3));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.08;
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x05060f, 0.018);
+const ACC = new THREE.Color(0x8de1ff);
+const FOV = 52;
+const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 220);
+camera.position.set(0,0,28);
+
+scene.add(new THREE.AmbientLight(0x32406a, 1.1));
+const key = new THREE.DirectionalLight(0xbcd0ff, 0.7); key.position.set(3,6,8); scene.add(key);
+
+/* bloom composer */
+let composer=null, bloom=null;
+try{
+  composer=new EffectComposer(renderer);
+  composer.addPass(new RenderPass(scene,camera));
+  bloom=new UnrealBloomPass(new THREE.Vector2(256,256), 0.55, 0.7, 0.80);
+  composer.addPass(bloom);
+  composer.addPass(new OutputPass());
+}catch(e){ console.error('bloom',e); composer=null; }
+
+/* shared geometries */
+const gSphere=new THREE.SphereGeometry(1,24,16);
+const gBox=new THREE.BoxGeometry(1,1,1);
+const gRing=new THREE.TorusGeometry(1,C.RING_TUBE,14,60);
+const gWell=new THREE.TorusGeometry(1,0.022,8,44);
+const gRock=new THREE.IcosahedronGeometry(1,0);
+
+/* glow sprite texture */
+function glowTex(col){ const c=document.createElement('canvas'); c.width=c.height=128; const g=c.getContext('2d');
+  const grd=g.createRadialGradient(64,64,0,64,64,64);
+  grd.addColorStop(0,col); grd.addColorStop(0.35,'rgba(140,225,255,.5)'); grd.addColorStop(1,'rgba(80,160,255,0)');
+  g.fillStyle=grd; g.fillRect(0,0,128,128); return new THREE.CanvasTexture(c); }
+const glowSpriteTex=glowTex('rgba(220,245,255,.95)');
+
+/* ---------- comet ---------- */
+const cometMat=new THREE.MeshBasicMaterial({ color:0xeafaff });
+const comet=new THREE.Mesh(gSphere, cometMat); comet.scale.setScalar(C.COMET_R); scene.add(comet);
+const cometGlow=new THREE.Sprite(new THREE.SpriteMaterial({ map:glowSpriteTex, color:ACC, transparent:true, blending:THREE.AdditiveBlending, depthWrite:false }));
+cometGlow.scale.setScalar(2.6); scene.add(cometGlow);
+
+/* ---------- trail (InstancedMesh) ---------- */
+const trailMat=new THREE.MeshBasicMaterial({ color:ACC, transparent:true, opacity:0.9, blending:THREE.AdditiveBlending, depthWrite:false });
+const trail=new THREE.InstancedMesh(gSphere, trailMat, C.TRAIL_LEN); trail.frustumCulled=false; scene.add(trail);
+const _m=new THREE.Matrix4(), _q=new THREE.Quaternion(), _s=new THREE.Vector3(), _p=new THREE.Vector3();
+for(let i=0;i<C.TRAIL_LEN;i++){ _m.makeScale(0,0,0); trail.setMatrixAt(i,_m); }
+
+/* ---------- particles (pooled Points-as-instances) ---------- */
+const partMat=new THREE.MeshBasicMaterial({ transparent:true, blending:THREE.AdditiveBlending, depthWrite:false });
+const parts=new THREE.InstancedMesh(gSphere, partMat, C.PART_MAX); parts.frustumCulled=false; scene.add(parts);
+const PP=[]; for(let i=0;i<C.PART_MAX;i++){ PP.push({life:0,max:1,x:0,y:0,vx:0,vy:0,size:0.2,col:new THREE.Color()}); _m.makeScale(0,0,0); parts.setMatrixAt(i,_m); }
+let ppHead=0;
+function burst(x,y,n,col,spd=6,size=0.22){ if(SIM_SHOT) return; for(let i=0;i<n;i++){ const p=PP[ppHead]; ppHead=(ppHead+1)%C.PART_MAX;
+  const a=Math.random()*Math.PI*2, v=spd*(0.4+Math.random()*0.9);
+  p.life=p.max=0.5+Math.random()*0.5; p.x=x; p.y=y; p.vx=Math.cos(a)*v; p.vy=Math.sin(a)*v; p.size=size*(0.6+Math.random()*0.8);
+  (typeof col==='function')?p.col.copy(col()):p.col.set(col); } }
+let SIM_SHOT=false;
+
+/* ---------- starfield (parallax via depth) ---------- */
+const starN=lowFX?340:560; const starPos=new Float32Array(starN*3);
+for(let i=0;i<starN;i++){ starPos[i*3]= (Math.random()*2-1)*26; starPos[i*3+1]=(Math.random()*2-1)*70; starPos[i*3+2]= -8-Math.random()*40; }
+const starGeo=new THREE.BufferGeometry(); starGeo.setAttribute('position',new THREE.BufferAttribute(starPos,3));
+const stars=new THREE.Points(starGeo, new THREE.PointsMaterial({ color:0x9fc0ff, size:0.13, sizeAttenuation:true, transparent:true, opacity:0.85, depthWrite:false }));
+scene.add(stars);
+
+/* ============================================================
+   Chamber visual slots (pooled) — §5
+   ============================================================ */
+const slots=[];
+for(let i=0;i<C.MAXCH;i++){
+  const grp=new THREE.Group(); scene.add(grp);
+  const wallMat=()=>new THREE.MeshBasicMaterial({ color:0x2a3a66, transparent:true, opacity:0.5 });
+  const sideL=new THREE.Mesh(gBox, wallMat()); const sideR=new THREE.Mesh(gBox, wallMat());
+  const barrier=new THREE.Mesh(gBox, new THREE.MeshBasicMaterial({ color:0x33508c, transparent:true, opacity:0.32 }));
+  const ringM=new THREE.Mesh(gRing, new THREE.MeshBasicMaterial({ color:ACC }));
+  grp.add(sideL,sideR,barrier,ringM);
+  const anchors=[]; for(let k=0;k<C.ANCHOR_MAX;k++){
+    const ag=new THREE.Group();
+    const core=new THREE.Mesh(gSphere, new THREE.MeshBasicMaterial({ color:0x9fe8ff }));
+    const well=new THREE.Mesh(gWell, new THREE.MeshBasicMaterial({ color:ACC, transparent:true, opacity:0.4 }));
+    well.rotation.x=0; const glow=new THREE.Sprite(new THREE.SpriteMaterial({ map:glowSpriteTex, color:ACC, transparent:true, blending:THREE.AdditiveBlending, depthWrite:false, opacity:0.7 }));
+    glow.scale.setScalar(2.0); ag.add(well,core,glow); ag.visible=false; grp.add(ag);
+    anchors.push({ag,core,well,glow});
+  }
+  const hazards=[]; for(let k=0;k<3;k++){
+    const hg=new THREE.Group();
+    const orb=new THREE.Mesh(gSphere, new THREE.MeshBasicMaterial({ color:0xff5a6e }));
+    const hglow=new THREE.Sprite(new THREE.SpriteMaterial({ map:glowSpriteTex, color:0xff5566, transparent:true, blending:THREE.AdditiveBlending, depthWrite:false, opacity:0.8 }));
+    hglow.scale.setScalar(2.4); hg.add(orb,hglow); hg.visible=false; grp.add(hg);
+    hazards.push({hg,orb,hglow});
+  }
+  slots.push({grp,sideL,sideR,barrier,ringM,anchors,hazards,owner:null});
+}
+
+/* ============================================================
+   §5  genChamber — build chamber L (slot reused), entryX = where comet enters
+   ============================================================ */
+function genChamber(L, entryX){
+  const bottomY=(L-1)*C.CH_H, topY=L*C.CH_H;
+  const intro = L<=INTRO.length ? INTRO[L-1] : null;
+  // width / ring radius (ramp)
+  let W = clamp(C.W_BASE - (L-1)*C.W_RAMP + S.wBias, C.W_MIN, C.W_BASE+2);
+  if(intro) W = clamp(C.W_BASE + S.wBias, C.W_MIN, C.W_BASE+2);
+  let ringR = clamp(C.RING_BASE - (L-1)*C.RING_RAMP + S.ringBias, C.RING_MIN, C.RING_BASE+0.6);
+  if(intro) ringR = (C.RING_BASE+0.2)*intro.ring + S.ringBias*0.5;
+  ringR = clamp(ringR, C.RING_MIN, C.RING_BASE+0.8);
+  const halfW=W/2;
+  // keep rings within the central band so entries stay central and orbits fit inside the walls
+  const maxOff = Math.max(0.2, Math.min(halfW - ringR - 0.8, halfW*0.55));
+  let ringX = intro ? intro.ringX*maxOff
+                    : (Math.sin(L*1.7)+Math.sin(L*0.6)*0.6)/1.6 * maxOff;
+  ringX = clamp(ringX, -maxOff, maxOff);
+
+  // anchors
+  const anchors=[];
+  const haz = L + S.hazBias;
+  if(intro){
+    intro.anchors.forEach(a=> anchors.push({ x:a.xf*halfW, y:bottomY+a.yf*C.CH_H, mx:0,my:0,amp:0,freq:0,phase:0 }));
+  } else {
+    const n = clamp(1+Math.floor(L/4), 1, C.ANCHOR_MAX);
+    // primary anchor: near the entry line, mid-height → one small orbit threads the central ring
+    const px = clamp(entryX + (ringX-entryX)*0.5, -(halfW-1.2), halfW-1.2);
+    const py = bottomY + C.CH_H*0.45;
+    anchors.push(makeAnchor(L,px,py,halfW,0));
+    // extra anchors fan toward the ring / upper area (optional aids, off the primary corridor)
+    for(let k=1;k<n;k++){
+      const side=(k%2? -1:1);
+      const ax = clamp(ringX + side*(1.4+0.6*k), -(halfW-1.0), halfW-1.0);
+      const ay = bottomY + C.CH_H*Math.min(0.62 + k*0.1, 0.82);
+      anchors.push(makeAnchor(L,ax,ay,halfW,k));
+    }
+  }
+  // hazards
+  const hazards=[];
+  if(!intro){
+    if(haz>=C.PULSAR_FROM) hazards.push(makePulsar(L,ringX,bottomY,topY,halfW,0));
+    if(haz>=C.PULSAR2_FROM) hazards.push(makePulsar(L,ringX,bottomY,topY,halfW,1));
+    if(haz>=C.DEBRIS_FROM) hazards.push(makeDebris(L,bottomY,topY,halfW));
+  }
+
+  // binding to a pooled visual slot happens lazily in refreshSlots() when the chamber is active
+  return { L, bottomY, topY, W, ring:{x:ringX, r:ringR}, anchors, hazards, cleared:false, dissolveT:-1, slot:(L-1)%C.MAXCH };
+}
+function makeAnchor(L,x,y,halfW,k){
+  let amp=0,freq=0,phase=0,mx=0,my=0;
+  // primary (k===0) stays STATIC so a reliable solution always exists; only extras drift
+  if(L>=C.MOVE_FROM && k>0){ amp=clamp(0.4+(L-C.MOVE_FROM)*0.05, 0, 2.0);
+    freq=0.6+Math.random()*0.5; phase=Math.random()*6.28; const horiz=Math.random()<0.7; mx=horiz?1:0.3; my=horiz?0.2:1; }
+  return {x,y,mx,my,amp,freq,phase};
+}
+function makePulsar(L,ringX,bottomY,topY,halfW,idx){
+  // hug the sides, away from the central entry→ring corridor (telegraphed, dodge-able)
+  const x = (idx? 1:-1)*(halfW-0.7);
+  const y = bottomY + C.CH_H*(0.4+idx*0.22);
+  return { type:'pulsar', x,y, r:C.PULSAR_R, t:Math.random()*6.28 };
+}
+function makeDebris(L,bottomY,topY,halfW){
+  const y=bottomY+C.CH_H*(0.45+Math.random()*0.25); const dir=Math.random()<0.5?1:-1;
+  return { type:'debris', x:-dir*(halfW-0.8), y, r:C.DEBRIS_R, vx:dir*C.DEBRIS_SPEED, range:halfW-0.8 };
+}
+
+/* bind chamber data → its pooled slot meshes */
+function bindChamber(ch){
+  const sl=slots[ch.slot]; sl.grp.visible=true;
+  const W=ch.W, halfW=W/2, cy=(ch.bottomY+ch.topY)/2;
+  sl.sideL.position.set(-halfW, cy, 0); sl.sideL.scale.set(0.12, C.CH_H, 0.12);
+  sl.sideR.position.set( halfW, cy, 0); sl.sideR.scale.set(0.12, C.CH_H, 0.12);
+  sl.sideL.material.color.setHex(0x2a3a66); sl.sideR.material.color.setHex(0x2a3a66);
+  sl.sideL.material.opacity=sl.sideR.material.opacity=0.5;
+  // barrier across the top (the ring is the gate). dissolves on clear.
+  sl.barrier.position.set(0, ch.topY, 0); sl.barrier.scale.set(W, 0.14, 0.14);
+  sl.barrier.material.opacity=0.32; sl.barrier.visible=true;
+  // ring
+  sl.ringM.position.set(ch.ring.x, ch.topY, 0); sl.ringM.scale.setScalar(ch.ring.r);
+  sl.ringM.material.color.copy(ACC);
+  // anchors
+  sl.anchors.forEach((av,i)=>{ const a=ch.anchors[i];
+    if(a){ av.ag.visible=true; av.ag.position.set(a.x,a.y,0);
+      av.core.scale.setScalar(C.ANCHOR_R); av.well.scale.setScalar(C.ANCHOR_R*3.4);
+      av.core.material.color.setHex(0x9fe8ff); }
+    else av.ag.visible=false; });
+  // hazards
+  sl.hazards.forEach((hv,i)=>{ const h=ch.hazards[i];
+    if(h){ hv.hg.visible=true; hv.hg.position.set(h.x,h.y,0);
+      hv.orb.scale.setScalar(h.r);
+      hv.orb.material.color.setHex(h.type==='pulsar'?0xff5a6e:0x8895b0);
+      hv.hglow.material.color.setHex(h.type==='pulsar'?0xff5566:0x6677aa);
+      hv.hglow.visible = h.type==='pulsar'; }
+    else hv.hg.visible=false; });
+}
+/* bind active chambers (cur-1..cur+2) to their pooled slots; hide the rest.
+   active chambers (≤4) always map to distinct slots since MAXCH(5) > window. */
+function refreshSlots(){
+  const active=new Set();
+  for(let i=Math.max(0,S.cur-1); i<=S.cur+2 && i<S.chambers.length; i++){
+    const ch=S.chambers[i], sl=slots[ch.slot];
+    if(sl.owner!==ch){ bindChamber(ch); sl.owner=ch; }   // re-bind only when the slot changes hands (keeps dissolve anim)
+    sl.grp.visible=true; active.add(ch.slot);
+  }
+  for(let s=0;s<C.MAXCH;s++){ if(!active.has(s)) slots[s].grp.visible=false; }
+}
+
+/* keep chambers generated ahead, then refresh which slots are shown */
+function ensureChambers(){
+  while(S.chambers.length <= S.cur+2){
+    const L=S.chambers.length+1;
+    const entryX = S.chambers.length? S.chambers[S.chambers.length-1].ring.x : 0;
+    S.chambers.push(genChamber(L, entryX));
+  }
+  refreshSlots();
+}
+
+/* active anchors (world pos) the comet can latch — current window */
+function activeAnchors(){
+  const out=[];
+  for(let i=Math.max(0,S.cur-1); i<=S.cur+2 && i<S.chambers.length; i++){
+    const ch=S.chambers[i]; for(const a of ch.anchors) out.push(a);
+  }
+  return out;
+}
+
+/* ============================================================
+   Physics — press / release / step
+   ============================================================ */
+function press(){ Audio.ensure();
+  if(S.mode!=='playing'||S.frozen) return;
+  if(!S.holding){ S.holding=true; latch(); } }
+function release(){ if(S.mode!=='playing') { S.holding=false; return; }
+  if(S.holding){ S.holding=false; if(S.latched){ doRelease(); } } }
+function latch(force){
+  let best=null,bd=1e9;
+  if(force){ best=force; bd=Math.hypot(S.comet.x-anchorX(force),S.comet.y-anchorY(force)); }
+  else for(const a of activeAnchors()){ const ax=anchorX(a), ay=anchorY(a); const d=Math.hypot(S.comet.x-ax,S.comet.y-ay);
+    if(d<bd){ bd=d; best=a; } }
+  if(best && bd<=C.LATCH_RANGE){
+    const ax=anchorX(best), ay=anchorY(best); const rx=S.comet.x-ax, ry=S.comet.y-ay;
+    S.latched=best; S.orbitR=clamp(Math.hypot(rx,ry), C.ORBIT_MIN_R, C.ORBIT_MAX_R);
+    S.orbitAng=Math.atan2(ry,rx);
+    const cross = rx*S.vel.y - ry*S.vel.x; S.orbitDir = cross>=0? 1 : -1;
+    S.latchChain++; Audio.sfx('latch'); haptic(10);
+  } else { S.latched=null; }
+}
+function doRelease(){
+  const a=S.latched; const ax=anchorX(a), ay=anchorY(a);
+  const ang=S.orbitAng; const tx=-Math.sin(ang)*S.orbitDir, ty=Math.cos(ang)*S.orbitDir;
+  S.vel.x=tx*S.speed; S.vel.y=ty*S.speed; S.latched=null;
+  Audio.sfx('whoosh'); haptic(8);
+}
+const anchorX=a=> a.x + (a.amp? Math.sin(S.tNow*a.freq+a.phase)*a.amp*a.mx : 0);
+const anchorY=a=> a.y + (a.amp? Math.cos(S.tNow*a.freq+a.phase)*a.amp*a.my : 0);
+
+function stepPhysics(dt){
+  S.prevX=S.comet.x; S.prevY=S.comet.y;
+  // ramp speed for current chamber level
+  const L=S.chambers[S.cur]? S.chambers[S.cur].L : 1;
+  S.speed = Math.min(C.SPEED_MAX, C.SPEED_BASE*S.diffMul + (L-1)*C.SPEED_RAMP);
+
+  // move debris
+  for(let i=Math.max(0,S.cur-1); i<=S.cur+2 && i<S.chambers.length; i++){
+    for(const h of S.chambers[i].hazards){ if(h.type==='debris'){ h.x+=h.vx*dt; if(Math.abs(h.x)>h.range){ h.vx*=-1; h.x=clamp(h.x,-h.range,h.range);} } }
+  }
+
+  if(S.latched){
+    const a=S.latched; S.orbitAng += S.orbitDir*(S.speed/S.orbitR)*dt;
+    const ax=anchorX(a), ay=anchorY(a);
+    S.comet.x=ax+Math.cos(S.orbitAng)*S.orbitR; S.comet.y=ay+Math.sin(S.orbitAng)*S.orbitR;
+    S.vel.x=-Math.sin(S.orbitAng)*S.orbitDir*S.speed; S.vel.y=Math.cos(S.orbitAng)*S.orbitDir*S.speed;
+  } else {
+    const m=Math.hypot(S.vel.x,S.vel.y)||1; S.vel.x=S.vel.x/m*S.speed; S.vel.y=S.vel.y/m*S.speed;
+    S.comet.x+=S.vel.x*dt; S.comet.y+=S.vel.y*dt;
+  }
+  if(S.comet.y>S.maxY) S.maxY=S.comet.y;
+
+  // trail
+  S.trail.unshift({x:S.comet.x,y:S.comet.y}); if(S.trail.length>C.TRAIL_LEN) S.trail.pop();
+
+  collide();
+  updateFlow(dt);
+}
+
+/* ============================================================
+   Collision · clear · crash
+   ============================================================ */
+function collide(){
+  const ch=S.chambers[S.cur]; if(!ch) return;
+  const halfW=ch.W/2;
+  // side walls
+  if(Math.abs(S.comet.x) >= halfW - C.COMET_R*0.4){ crash('wall'); return; }
+  // graze near wall (non-fatal flow penalty, telegraph)
+  if(Math.abs(S.comet.x) > halfW - C.WALL_DANGER) graze();
+  // void
+  if(S.comet.y < ch.bottomY - C.VOID_DROP){ crash('void'); return; }
+  // ring crossing (upward through top)
+  if(S.prevY < ch.topY && S.comet.y >= ch.topY){
+    const frac=(ch.topY - S.prevY)/((S.comet.y - S.prevY)||1);
+    const xCross=lerp(S.prevX, S.comet.x, frac);
+    const d=Math.abs(xCross - ch.ring.x);
+    if(d <= ch.ring.r + C.COMET_R*0.5) clearChamber(ch, d);
+    else crash('barrier');
+    return;
+  }
+  // hazards
+  for(let i=Math.max(0,S.cur-1); i<=S.cur+2 && i<S.chambers.length; i++){
+    for(const h of S.chambers[i].hazards){
+      const d=Math.hypot(S.comet.x-h.x, S.comet.y-h.y);
+      if(d < h.r + C.COMET_R){ crash('hazard'); return; }
+      if(d < h.r + C.COMET_R + 0.7) graze();
+    }
+  }
+}
+function graze(){ if(S.grazedThisChamber) return; S.grazedThisChamber=true;
+  S.flow=Math.max(0, S.flow-C.FLOW_GRAZE_DROP); S.chain=0; S.shake=Math.max(S.shake,0.5);
+  Audio.sfx('graze'); haptic(20); }
+
+function clearChamber(ch, d){
+  const clean = d < ch.ring.r*C.CLEAN_THRESH && !S.grazedThisChamber && (S.tNow*1000 - S.chamberEnterT) < C.DAWDLE_T*1000;
+  const flowMult = 1 + (S.flow/C.FLOW_MAX)*(C.FLOWMULT_MAX-1);
+  const clearPts=Math.round(C.CLEAR_BASE*(1+ch.L*C.CLEAR_LVL)*flowMult);
+  const acc=Math.max(0,1-d/ch.ring.r);
+  const threadBonus=Math.round(C.THREAD_BONUS*acc*flowMult);
+  const gain=clearPts+threadBonus; S.score+=gain;
+  S.flow=Math.min(C.FLOW_MAX, S.flow+C.FLOW_GAIN);
+  if(clean){ S.chain++; if(S.chain>S.bestChain) S.bestChain=S.chain; } else S.chain=0;
+  // juice
+  ch.cleared=true; ch.dissolveT=0;
+  burst(ch.ring.x, ch.topY, lowFX?14:24, ()=>new THREE.Color().setHSL(0.55+Math.random()*0.08,0.9,0.6), 7, 0.26);
+  S.shake=Math.max(S.shake, 0.35);
+  Audio.sfx('chime'); Audio.sfx('clear'); haptic([8,30,8]);
+  floatPop('+'+gain + (clean? ' ✦':''));
+  // advance — seamless: only counters + generation change, camera keeps flowing
+  S.cur++; ensureChambers();
+  S.level=S.chambers[S.cur]? S.chambers[S.cur].L : S.level+1;
+  S.grazedThisChamber=false; S.chamberEnterT=S.tNow*1000; S.latchChain=0;
+  S.biomeHue = 200 + Math.sin(S.level/C.BIOME_EVERY)*40;
+  updateHUD();
+  const wasFlow=S.flowState; checkFlowState(); if(S.flowState&&!wasFlow) Audio.sfx('flow');
+}
+function crash(reason){
+  if(S.mode!=='playing') return;
+  S.mode='dying'; S.dieT=0; S.dieReason=reason; S.holding=false; S.latched=null;
+  burst(S.comet.x, S.comet.y, lowFX?22:40, ()=>{ const r=Math.random(); return new THREE.Color(r<0.5?0xff5a6e:(r<0.8?0x8de1ff:0xffffff)); }, 10, 0.3);
+  S.shake=1.2; Audio.sfx('crash'); haptic([30,40,60]); Music.stop();
+  $('#deathTint').style.opacity='0.9';
+}
+
+/* ---------- Flow ---------- */
+function updateFlow(dt){
+  if(S.mode==='playing'){ S.flow=Math.max(0, S.flow - C.FLOW_DECAY*dt); }
+  checkFlowState();
+  const target=S.flowState? C.DILATION : 1.0;
+  S.timeScale = lerp(S.timeScale, target, 1-Math.pow(0.001, dt));
+}
+function checkFlowState(){ S.flowState = S.flow >= C.FLOW_HI; }
+
+/* ============================================================
+   Camera + render
+   ============================================================ */
+let camDist=28;
+function frameDist(){ const r=cv.getBoundingClientRect(); const aspect=(r.width||1)/(r.height||1);
+  const ch=S.chambers[S.cur]; const W=ch? ch.W : C.W_BASE;
+  const halfW=W*0.62; const d=halfW/(Math.tan(FOV*Math.PI/360)*aspect); return clamp(d, 16, 40); }
+function render(dt){
+  // camera follow
+  camDist = lerp(camDist, frameDist(), 1-Math.pow(0.02,dt));
+  const halfH=camDist*Math.tan(FOV*Math.PI/360);
+  const tx=S.comet.x*0.35, ty=S.comet.y + halfH*0.20;
+  const sh=S.shake;
+  camera.position.x=lerp(camera.position.x, tx, 1-Math.pow(0.0009,dt)) + (sh? (Math.random()*2-1)*sh*0.5:0);
+  camera.position.y=lerp(camera.position.y, ty, 1-Math.pow(0.0009,dt)) + (sh? (Math.random()*2-1)*sh*0.5:0);
+  camera.position.z=camDist;
+  camera.lookAt(camera.position.x - (sh?(Math.random()*2-1)*sh*0.2:0), camera.position.y - halfH*0.20, 0);
+  S.shake=Math.max(0, S.shake-dt*2.4);
+
+  // comet visual
+  comet.position.set(S.comet.x, S.comet.y, 0);
+  cometGlow.position.copy(comet.position);
+  cometGlow.material.color.copy(ACC).lerp(new THREE.Color(0xffffff), S.flowState?0.3:0);
+  const pulse=1+(S.latched?0.12*Math.sin(S.tNow*22):0);
+  comet.scale.setScalar(C.COMET_R*pulse);
+  cometGlow.scale.setScalar((S.flowState?3.2:2.6)*(S.latched?1.15:1));
+
+  // trail
+  for(let i=0;i<C.TRAIL_LEN;i++){ const t=S.trail[i];
+    if(t){ const f=1-i/C.TRAIL_LEN; _p.set(t.x,t.y,0); _q.identity(); _s.setScalar(Math.max(0.001,C.COMET_R*0.9*f*f));
+      _m.compose(_p,_q,_s); } else _m.makeScale(0,0,0);
+    trail.setMatrixAt(i,_m); }
+  trail.instanceMatrix.needsUpdate=true;
+  trailMat.color.copy(ACC); trailMat.opacity=S.flowState?1:0.85;
+
+  // particles
+  for(let i=0;i<C.PART_MAX;i++){ const p=PP[i];
+    if(p.life>0){ p.life-=dt; p.x+=p.vx*dt; p.y+=p.vy*dt; p.vx*=0.94; p.vy*=0.94;
+      const f=Math.max(0,p.life/p.max); _p.set(p.x,p.y,0); _q.identity(); _s.setScalar(p.size*f);
+      _m.compose(_p,_q,_s); parts.setMatrixAt(i,_m); parts.setColorAt(i,p.col); }
+    else { _m.makeScale(0,0,0); parts.setMatrixAt(i,_m); } }
+  parts.instanceMatrix.needsUpdate=true; if(parts.instanceColor) parts.instanceColor.needsUpdate=true;
+
+  // anchors: tension glow when latched; well rotation; wall danger telegraph
+  const ch=S.chambers[S.cur];
+  for(let ci=Math.max(0,S.cur-1); ci<=S.cur+2 && ci<S.chambers.length; ci++){
+    const c=S.chambers[ci], sl=slots[c.slot]; if(!sl||!sl.grp.visible) continue;
+    c.anchors.forEach((a,i)=>{ const av=sl.anchors[i]; if(!av||!av.ag.visible) return;
+      av.ag.position.set(anchorX(a),anchorY(a),0); av.well.rotation.z+=dt*0.6;
+      const lit = S.latched===a;
+      av.core.material.color.set(lit?0xffffff:0x9fe8ff);
+      av.glow.scale.setScalar(lit?3.0:2.0); av.well.material.opacity=lit?0.85:0.4; av.well.scale.setScalar(C.ANCHOR_R*(lit?4.6:3.4));
+    });
+    c.hazards.forEach((h,i)=>{ const hv=sl.hazards[i]; if(!hv||!hv.hg.visible) return;
+      hv.hg.position.set(h.x,h.y,0);
+      if(h.type==='pulsar'){ h.t+=dt*4; const ps=h.r*(1+0.12*Math.sin(h.t)); hv.orb.scale.setScalar(ps); hv.hglow.scale.setScalar(2.4+0.4*Math.sin(h.t)); }
+      else hv.orb.rotation.x+=dt, hv.orb.rotation.y+=dt*0.8;
+    });
+    // barrier dissolve + ring spin
+    sl.ringM.rotation.z+=dt*0.8;
+    if(c.cleared){ if(c.dissolveT>=0){ if(!S.frozen) c.dissolveT+=dt; const k=clamp(c.dissolveT/0.45,0,1);
+      sl.barrier.material.opacity=0.32*(1-k); sl.barrier.scale.y=0.14*(1-k);
+      sl.ringM.scale.setScalar(c.ring.r*(1+k*0.5)); sl.ringM.material.opacity=1-k*0.6;
+      if(k>=1){ c.dissolveT=-1; sl.barrier.visible=false; } } }
+    // wall danger telegraph for current chamber
+    if(ci===S.cur && ch){ const halfW=ch.W/2; const near=clamp((Math.abs(S.comet.x)-(halfW-C.WALL_DANGER*2))/(C.WALL_DANGER*2),0,1);
+      const dangerL = S.comet.x<0? near:0, dangerR=S.comet.x>0? near:0;
+      sl.sideL.material.color.setRGB(0.16+dangerL*0.8, 0.22*(1-dangerL), 0.4*(1-dangerL)); sl.sideL.material.opacity=0.5+dangerL*0.4;
+      sl.sideR.material.color.setRGB(0.16+dangerR*0.8, 0.22*(1-dangerR), 0.4*(1-dangerR)); sl.sideR.material.opacity=0.5+dangerR*0.4;
+    }
+  }
+
+  // starfield wrap (infinite, parallax via depth)
+  const sp=starGeo.attributes.position.array; const cy=camera.position.y;
+  for(let i=0;i<starN;i++){ let y=sp[i*3+1]; if(y<cy-70) sp[i*3+1]=y+140; else if(y>cy+70) sp[i*3+1]=y-140; }
+  starGeo.attributes.position.needsUpdate=true;
+
+  // biome fog tint
+  scene.fog.color.setHSL((S.biomeHue%360)/360, 0.5, 0.04);
+
+  // flow visuals
+  const ff=clamp((S.flow-C.FLOW_HI)/(C.FLOW_MAX-C.FLOW_HI),0,1);
+  $('#flowTint').style.opacity = S.flowState? (0.18+ff*0.3).toFixed(2) : '0';
+  if(bloom) bloom.strength = 0.5 + (S.flowState? ff*0.7:0) + (S.mode==='dying'?0.3:0);
+
+  // death tint fade
+  if(S.mode!=='dying' && +$('#deathTint').style.opacity>0){ const o=+$('#deathTint').style.opacity-dt*1.4; $('#deathTint').style.opacity=Math.max(0,o); }
+
+  if(composer && !lowFX) composer.render(); else renderer.render(scene,camera);
+}
+
+/* ---------- HUD ---------- */
+function updateHUD(){
+  $('#lvlChip').firstChild.textContent=S.level;
+  $('#scoreChip').firstChild.textContent=S.score.toLocaleString();
+  const mult=(1+(S.flow/C.FLOW_MAX)*(C.FLOWMULT_MAX-1));
+  $('#flowMult').textContent='×'+mult.toFixed(1);
+  $('#flowBar').style.width=(S.flow/C.FLOW_MAX*100).toFixed(0)+'%';
+  $('#chainTxt').textContent='×'+S.chain+' chain';
+  $('#flowState').classList.toggle('on', S.flowState);
+  // hint (intro only)
+  const ch=S.chambers[S.cur];
+  const hint = (ch && ch.L<=INTRO.length)? INTRO[ch.L-1].hint : '';
+  $('#hint').innerHTML=hint; $('#hint').style.opacity=hint?'1':'0';
+}
+let popT=0;
+function floatPop(txt){ const e=$('#pop'); e.textContent=txt; e.classList.remove('show'); void e.offsetWidth; e.classList.add('show'); }
+
+/* ============================================================
+   Game flow
+   ============================================================ */
+function resetRun(){
+  const d=C.DIFF[S.diff]||C.DIFF.normal;
+  S.diffMul=d.mul; S.ringBias=d.ring; S.wBias=d.w; S.hazBias=d.haz;
+  for(const sl of slots){ sl.grp.visible=false; sl.owner=null; } S.chambers=[]; S.cur=0;
+  S.score=0; S.level=1; S.flow=0; S.flowState=false; S.chain=0; S.timeScale=1; S.shake=0; S.latchChain=0;
+  S.maxY=0; S.grazedThisChamber=false; S.trail=[];
+  S.tNow=performance.now()/1000;
+  ensureChambers();
+  // spawn comet entering chamber 1 from the bottom, moving up
+  const ch=S.chambers[0];
+  S.comet.x=ch.ring.x*0.0; S.comet.y=ch.bottomY+1.2; S.prevX=S.comet.x; S.prevY=S.comet.y;
+  S.vel.x=0; S.vel.y=C.SPEED_BASE*S.diffMul; S.speed=C.SPEED_BASE*S.diffMul;
+  S.holding=false; S.latched=null; S.chamberEnterT=S.tNow*1000;
+  camera.position.set(0, ch.bottomY+8, camDist); camDist=frameDist();
+  $('#deathTint').style.opacity='0';
+}
+function startGame(){ Audio.ensure(); resize(); resetRun(); S.mode='playing'; S.frozen=false; hideAll();
+  updateHUD(); Music.start(); last=performance.now(); }
+function pauseGame(){ if(S.mode!=='playing') return; S.mode='paused'; Music.stop(); show('pause'); }
+function resumeGame(){ if(S.mode!=='paused') return; S.mode='playing'; hideAll(); Music.start(); last=performance.now(); }
+function gameOver(){ S.mode='gameover';
+  if(S.score>S.best){ S.best=S.score; Save.set('bestScore',S.best); }
+  if(S.level>S.bestLevel){ S.bestLevel=S.level; Save.set('bestLevel',S.bestLevel); }
+  if(S.bestChain>Save.get('bestChain',0)) Save.set('bestChain',S.bestChain);
+  const reasons={wall:'Crashed into the wall',barrier:'Missed the ring',hazard:'Hit a pulsar',void:'Lost to the void'};
+  $('#goReason').textContent=reasons[S.dieReason]||'Game over';
+  $('#finalScore').textContent=S.score.toLocaleString();
+  $('#goLevel').textContent=S.level; $('#goChain').textContent=S.bestChain; $('#goBest').textContent=S.best.toLocaleString();
+  Audio.sfx('over'); show('gameover');
+}
+function toMenu(){ S.mode='menu'; Music.stop();
+  $('#mBestScore').textContent=S.best.toLocaleString(); $('#mBestLevel').textContent=S.bestLevel; $('#mBestChain').textContent=Save.get('bestChain',0);
+  show('menu'); }
+
+/* ---------- Main loop (fixed substeps × timeScale) ---------- */
+let last=0; const FIXED=1/120; let acc=0;
+function loop(now){
+  let dt=(now-(last||now))/1000; last=now; if(dt>0.05) dt=0.05;
+  S.tNow=now/1000;
+  if(S.mode==='playing' && !S.frozen){
+    acc += dt*S.timeScale;
+    while(acc>=FIXED){ stepPhysics(FIXED); acc-=FIXED; if(S.mode!=='playing') break; }
+    updateHUD();
+    Music.update();
+  } else if(S.mode==='dying'){
+    S.dieT+=dt; S.shake=Math.max(0,S.shake-dt*1.5);
+    if(S.dieT>1.0) gameOver();
+  }
+  render(dt);
+  requestAnimationFrame(loop);
+}
+
+/* ---------- resize ---------- */
+function resize(){ const r=cv.getBoundingClientRect();
+  renderer.setPixelRatio(Math.min(devicePixelRatio||1, MOBILE?2:3));
+  renderer.setSize(r.width, r.height, false);
+  if(composer) composer.setSize(r.width, r.height);
+  camera.aspect=(r.width||1)/(r.height||1); camera.updateProjectionMatrix(); camDist=frameDist(); }
+addEventListener('resize', resize);
+
+/* ---------- input ---------- */
+cv.addEventListener('pointerdown', e=>{ e.preventDefault(); S.gestured=true; press(); }, {passive:false});
+addEventListener('pointerup', ()=> release());
+addEventListener('pointercancel', ()=> release());
+addEventListener('keydown', e=>{
+  if(e.code==='Space'){ e.preventDefault(); S.gestured=true; if(!e.repeat) press(); }
+  else if(e.code==='Escape'||e.code==='KeyP'){ if(S.mode==='playing') pauseGame(); else if(S.mode==='paused') resumeGame(); }
+});
+addEventListener('keyup', e=>{ if(e.code==='Space'){ e.preventDefault(); release(); } });
+
+/* ---------- wire UI ---------- */
+$('#diffPills').addEventListener('click', e=>{ const p=e.target.closest('.pill'); if(!p) return;
+  S.diff=p.dataset.diff; Save.set('diff',S.diff); [...$('#diffPills').children].forEach(c=>c.classList.toggle('on',c===p));
+  Audio.ensure(); Audio.sfx('tick'); });
+$('#playBtn').onclick = ()=>{ if(!Save.get('onboarded',false)){ Save.set('onboarded',true); show('how'); } else startGame(); };
+$('#howBtn').onclick  = ()=> show('how');
+$('#howOk').onclick   = ()=> startGame();
+$('#pauseBtn').onclick= ()=> S.mode==='playing'?pauseGame():(S.mode==='paused'&&resumeGame());
+$('#resumeBtn').onclick=resumeGame;
+$('#quitBtn').onclick = toMenu;
+$('#retryBtn').onclick= startGame;
+$('#menuBtn').onclick = toMenu;
+$('#muteBtn').onclick = ()=>{ Audio.muted=!Audio.muted; Save.set('muted',Audio.muted); $('#muteBtn').textContent=Audio.muted?'🔇':'🔊'; Audio.ensure(); if(!Audio.muted&&S.mode==='playing') Music.start(); };
+function bindSwitch(sel,key){ const sw=$(sel); const sync=()=>sw.classList.toggle('on',Settings[key]); sync();
+  sw.onclick=()=>{ Settings[key]=!Settings[key]; Settings.save(); sync(); if(key==='music'){ Settings.music&&S.mode==='playing'?Music.start():Music.stop(); } }; }
+bindSwitch('#swMusic','music'); bindSwitch('#swSfx','sfx'); bindSwitch('#swHaptic','haptic');
+// reflect diff pill from save
+[...$('#diffPills').children].forEach(c=>c.classList.toggle('on', c.dataset.diff===S.diff));
+
+/* ============================================================
+   QA hooks — ?shot=scene[:level]  ·  ?sim[=N]   (§15.5)
+   ============================================================ */
+function setupAt(L){ // build a run positioned entering chamber L
+  resetRun(); S.mode='playing';
+  while(S.chambers.length < L+2){ const idx=S.chambers.length; const entryX=S.chambers[idx-1].ring.x; S.chambers.push(genChamber(idx+1,entryX)); }
+  S.cur=L-1; ensureChambers(); const ch=S.chambers[S.cur];
+  const entryX = L>1? S.chambers[L-2].ring.x : 0;
+  S.comet.x=entryX; S.comet.y=ch.bottomY+1.4; S.prevX=S.comet.x; S.prevY=S.comet.y;
+  S.vel.x=0; S.vel.y=1; S.level=ch.L; S.chamberEnterT=S.tNow*1000;
+  camera.position.set(S.comet.x*0.35, S.comet.y+8, frameDist());
+  hideAll(); updateHUD();
+}
+function applyShot(){
+  const q=new URLSearchParams(location.search); const shot=q.get('shot'); if(!shot) return true;
+  Audio.muted=true; const [scn,arg]=shot.split(':'); const L=arg?Math.max(1,parseInt(arg)):1;
+  if(scn==='menu'){ toMenu(); }
+  else if(scn==='how'){ Save.set('onboarded',false); show('how'); }
+  else if(scn==='pause'){ setupAt(L); S.frozen=true; S.mode='paused'; show('pause'); }
+  else if(scn==='play'){ setupAt(L); S.frozen=true; // mid-flight with a little trail
+    for(let i=0;i<10;i++){ S.comet.y+=0.25; S.trail.unshift({x:S.comet.x,y:S.comet.y}); } S.flow=40; updateHUD(); }
+  else if(scn==='latch'){ setupAt(L); // latch onto primary anchor and hold (orbit tension glow)
+    const a=S.chambers[S.cur].anchors[0]; if(a){ S.comet.x=a.x+2.0; S.comet.y=a.y; S.vel.x=0; S.vel.y=1; press();
+      for(let k=0;k<60;k++){ stepPhysics(FIXED); } } S.frozen=true; S.flow=55; updateHUD(); }
+  else if(scn==='sling'){ setupAt(L); const a=S.chambers[S.cur].anchors[0];
+    if(a){ S.comet.x=a.x+2.0; S.comet.y=a.y; S.vel.x=0; S.vel.y=1; press(); for(let k=0;k<40;k++) stepPhysics(FIXED); release(); for(let k=0;k<26;k++) stepPhysics(FIXED); }
+    S.frozen=true; S.flow=50; updateHUD(); }
+  else if(scn==='flow'){ setupAt(Math.max(L,8)); S.frozen=true; S.flow=96; S.flowState=true; S.timeScale=C.DILATION;
+    for(let i=0;i<12;i++){ S.comet.y+=0.3; S.trail.unshift({x:S.comet.x,y:S.comet.y}); } updateHUD(); }
+  else if(scn==='advance'){ setupAt(L); const ch=S.chambers[S.cur];   // seamless transition: caught mid-dissolve
+    S.comet.x=ch.ring.x; S.comet.y=ch.topY-1.0; S.prevX=S.comet.x; S.prevY=S.comet.y; S.vel.x=0; S.vel.y=1; S.flow=64;
+    for(let k=0;k<60 && S.mode==='playing' && S.cur===L-1;k++) stepPhysics(FIXED);  // fly up through the ring → clears
+    const prev=S.chambers[S.cur-1]; if(prev&&prev.cleared) prev.dissolveT=0.16;       // pin the dissolve frame
+    for(let i=0;i<8;i++){ S.comet.y+=0.18; S.trail.unshift({x:S.comet.x,y:S.comet.y}); }
+    S.frozen=true; updateHUD(); }
+  else if(scn==='over'){ resetRun(); S.score=18230; S.level=14; S.bestChain=9; S.dieReason='barrier'; gameOver(); }
+  return false;
+}
+
+/* auto-pilot sim: greedy latch/release using REAL physics; reports clear-rate (§15.5) */
+function runSim(N){
+  SIM_SHOT=true; Audio.muted=true; let cleared=0, attempts=0; const buckets={};
+  // 1) continuous endless runs from L1 (bot plays the real chain) → how far does it get?
+  const reaches=[];
+  for(let run=0; run<4; run++){
+    resetRun(); S.mode='playing'; let safety=0;
+    while(S.mode==='playing' && S.cur<N && safety<N*3000){ safety++; botDecide(); stepPhysics(FIXED); }
+    reaches.push(S.cur+1);
+  }
+  // 2) per-band per-chamber clearability (8 independent attempts each)
+  const bands=[1,3,5,8,12,13,14,15,16,20,26,32,40,50,60];
+  for(const L of bands){ let ok=0,tot=8; for(let t=0;t<tot;t++){ if(simOneChamber(L)) ok++; }
+    buckets[L]=ok+'/'+tot; if(ok>=Math.ceil(tot*0.6)) cleared++; attempts++; }
+  SIM_SHOT=false;
+  const txt='COMET sim — auto-pilot (real physics)\n'
+    +'continuous reach (L1→): '+reaches.join(', ')+'\n\nper-chamber clear-rate:\n'
+    +bands.map(L=>'L'+String(L).padStart(2)+': '+buckets[L]).join('\n')
+    +'\n\nbands OK(>=60%): '+cleared+'/'+attempts;
+  $('#simOut').style.display='block'; $('#simOut').textContent=txt;
+  document.title='SIM reach='+Math.max(...reaches)+' ok='+cleared+'/'+attempts;
+  console.log(txt);
+}
+function simOneChamber(L){ // build single chamber L, drop bot in, return cleared?
+  resetRun(); S.mode='playing';
+  while(S.chambers.length < L+2){ const idx=S.chambers.length; S.chambers.push(genChamber(idx+1, S.chambers[idx-1].ring.x)); }
+  S.cur=L-1; ensureChambers(); const startCur=S.cur; const ch=S.chambers[S.cur];
+  const entryX=L>1? S.chambers[L-2].ring.x:0;
+  S.comet.x=entryX; S.comet.y=ch.bottomY+1.2; S.prevX=S.comet.x; S.prevY=S.comet.y; S.vel.x=0; S.vel.y=1; S.level=ch.L;
+  let safety=0;
+  while(S.mode==='playing' && S.cur===startCur && safety<6000){ safety++; botDecide(); stepPhysics(FIXED); }
+  return S.cur>startCur; // advanced = cleared
+}
+// roll a straight (free) flight forward and report outcome vs the chamber
+function predictFree(x,y,vx,vy,ch){
+  const m=Math.hypot(vx,vy)||1; vx=vx/m*S.speed; vy=vy/m*S.speed;
+  const dt=1/120, halfW=ch.W/2;
+  for(let i=0;i<1000;i++){ const px=x, py=y; x+=vx*dt; y+=vy*dt;
+    if(Math.abs(x) >= halfW - C.COMET_R*0.4) return 'crash';
+    if(y < ch.bottomY - C.VOID_DROP) return 'crash';
+    for(const h of ch.hazards){ if(Math.hypot(x-h.x,y-h.y) < h.r + C.COMET_R) return 'crash'; }
+    if(py < ch.topY && y >= ch.topY){ const f=(ch.topY-py)/((y-py)||1); const xc=px+(x-px)*f;
+      return Math.abs(xc-ch.ring.x) <= ch.ring.r + C.COMET_R*0.5 ? 'thread' : 'crash'; }
+  }
+  return 'miss';
+}
+// auto-pilot verifier: keep flying if the free path threads; else grab the nearest well,
+// orbit, and release the instant the tangent threads (uses the REAL physics).
+function botDecide(){
+  const ch=S.chambers[S.cur]; if(!ch) return;
+  if(S.latched){
+    S.botOrbit=(S.botOrbit||0)+1;
+    const ang=S.orbitAng, tx=-Math.sin(ang)*S.orbitDir, ty=Math.cos(ang)*S.orbitDir;
+    if(predictFree(S.comet.x,S.comet.y,tx,ty,ch)==='thread' || S.botOrbit>1200) doRelease();
+  } else {
+    if(predictFree(S.comet.x,S.comet.y,S.vel.x,S.vel.y,ch)==='thread') return; // free path already good
+    // grab the nearest well, but only once close enough that the orbit fits inside the walls
+    let near=null,nd=1e9; for(const a of activeAnchors()){ const d=Math.hypot(S.comet.x-anchorX(a),S.comet.y-anchorY(a)); if(d<nd){nd=d;near=a;} }
+    if(near){ const thr=clamp(ch.W/2 - Math.abs(anchorX(near)) - 0.6, C.ORBIT_MIN_R+0.3, C.LATCH_RANGE);
+      if(nd<=thr){ latch(near); if(S.latched) S.botOrbit=0; } }
+  }
+}
+window._sim=runSim; window._win=()=>crash('void'); window._level=(n)=>setupAt(n);
+
+/* ============================================================
+   Boot
+   ============================================================ */
+$('#muteBtn').textContent=Audio.muted?'🔇':'🔊';
+resize();
+requestAnimationFrame(loop);
+const q=new URLSearchParams(location.search);
+if(q.has('sim')){ const n=parseInt(q.get('sim'))||60; setTimeout(()=>runSim(n), 60); show(''); hideAll(); }
+else if(applyShot()){ toMenu(); }
+
+} /* /boot */
+</script>
+</body>
+</html>
